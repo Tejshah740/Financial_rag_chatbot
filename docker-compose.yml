@@ -1,0 +1,21 @@
+version: '3.8'
+
+services:
+  chatbot:
+    build:
+      context: .
+      dockerfile: dockerfile
+    container_name: nvidia-rag-chatbot
+    ports:
+      - "8000:8000"
+    volumes:
+      # Cache HuggingFace models on host so they don't re-download when container recreates
+      - hf-cache:/root/.cache/huggingface
+      # Bind mount data folder so documents can be updated dynamically
+      - ./data:/app/data
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+
+volumes:
+  hf-cache:

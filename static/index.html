@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NVIDIA Financial Statement RAG Assistant</title>
+    <!-- Google Fonts Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- MarkedJS for Markdown Rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --bg-main: #090d16;
+            --bg-card: rgba(17, 24, 39, 0.7);
+            --bg-card-hover: rgba(31, 41, 55, 0.8);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --border-hover: rgba(118, 185, 0, 0.4);
+            --text-primary: #f3f4f6;
+            --text-secondary: #9ca3af;
+            --nvidia-green: #76b900;
+            --nvidia-green-glow: rgba(118, 185, 0, 0.25);
+            --nvidia-green-hover: #8cd01b;
+            --error-red: #ef4444;
+            --font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --transition-speed: 0.3s;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-primary);
+            font-family: var(--font-family);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(118, 185, 0, 0.05) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(17, 24, 39, 0.3) 0%, transparent 50%);
+            background-attachment: fixed;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.5rem 2rem;
+            background: rgba(9, 13, 22, 0.8);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border-color);
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        .logo-section {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .logo-icon {
+            font-size: 1.75rem;
+            color: var(--nvidia-green);
+            text-shadow: 0 0 12px var(--nvidia-green-glow);
+            animation: pulse-glow 3s infinite ease-in-out;
+        }
+
+        .logo-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            letter-spacing: -0.025em;
+            background: linear-gradient(135deg, #fff 40%, var(--nvidia-green) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            border-radius: 9999px;
+            background: rgba(17, 24, 39, 0.8);
+            border: 1px solid var(--border-color);
+            font-size: 0.875rem;
+            font-weight: 500;
+            transition: all var(--transition-speed) ease;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .status-dot.idle {
+            background-color: var(--text-secondary);
+        }
+
+        .status-dot.loading {
+            background-color: #eab308;
+            box-shadow: 0 0 8px #eab308;
+            animation: pulse-dot 1.5s infinite ease-in-out;
+        }
+
+        .status-dot.ready {
+            background-color: var(--nvidia-green);
+            box-shadow: 0 0 8px var(--nvidia-green);
+            animation: pulse-dot 2s infinite ease-in-out;
+        }
+
+        .status-dot.error {
+            background-color: var(--error-red);
+            box-shadow: 0 0 8px var(--error-red);
+            animation: pulse-dot 1s infinite ease-in-out;
+        }
+
+        main {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            flex-grow: 1;
+            max-width: 1400px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 2rem;
+            gap: 2rem;
+            height: calc(100vh - 80px);
+        }
+
+        @media (max-width: 968px) {
+            main {
+                grid-template-columns: 1fr;
+                height: auto;
+                overflow: visible;
+            }
+        }
+
+        /* Sidebar styling */
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            backdrop-filter: blur(16px);
+            transition: border-color var(--transition-speed), transform var(--transition-speed);
+        }
+
+        .card:hover {
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .card-title {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 0.5rem;
+        }
+
+        .card-title i {
+            color: var(--nvidia-green);
+        }
+
+        .doc-item {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        .doc-item strong {
+            color: var(--text-primary);
+        }
+
+        .suggested-questions {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        .suggest-btn {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            text-align: left;
+            font-family: var(--font-family);
+            font-size: 0.875rem;
+            cursor: pointer;
+            transition: all var(--transition-speed) ease;
+            line-height: 1.4;
+        }
+
+        .suggest-btn:hover {
+            background: rgba(118, 185, 0, 0.08);
+            border-color: var(--nvidia-green);
+            transform: translateX(4px);
+        }
+
+        .suggest-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+            background: transparent;
+            border-color: var(--border-color);
+        }
+
+        /* System Info Details */
+        .system-info-list {
+            list-style: none;
+            font-size: 0.85rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            color: var(--text-secondary);
+        }
+
+        .system-info-list li {
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .system-info-list span {
+            color: var(--text-primary);
+            font-weight: 500;
+        }
+
+        /* Chat interface styling */
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            backdrop-filter: blur(16px);
+            overflow: hidden;
+            height: 100%;
+            border-top: 2px solid var(--nvidia-green);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .chat-header {
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(17, 24, 39, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .chat-info {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.95rem;
+            font-weight: 600;
+        }
+
+        .chat-messages {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            scroll-behavior: smooth;
+        }
+
+        .message-row {
+            display: flex;
+            width: 100%;
+        }
+
+        .message-row.user {
+            justify-content: flex-end;
+        }
+
+        .message-row.bot {
+            justify-content: flex-start;
+        }
+
+        .message {
+            max-width: 80%;
+            padding: 1rem 1.25rem;
+            border-radius: 12px;
+            line-height: 1.5;
+            font-size: 0.95rem;
+            position: relative;
+        }
+
+        .message-row.user .message {
+            background: #1f2937;
+            color: var(--text-primary);
+            border-bottom-right-radius: 2px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .message-row.bot .message {
+            background: rgba(17, 24, 39, 0.85);
+            color: var(--text-primary);
+            border-bottom-left-radius: 2px;
+            border: 1px solid rgba(118, 185, 0, 0.15);
+            box-shadow: inset 0 0 12px rgba(118, 185, 0, 0.03);
+        }
+
+        .message-meta {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            margin-top: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .message-meta i {
+            color: var(--nvidia-green);
+        }
+
+        /* Source inspector */
+        .source-accordion {
+            margin-top: 0.75rem;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            overflow: hidden;
+            background: rgba(9, 13, 22, 0.6);
+        }
+
+        .source-header {
+            padding: 0.5rem 0.75rem;
+            background: rgba(17, 24, 39, 0.5);
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            user-select: none;
+            transition: background var(--transition-speed);
+        }
+
+        .source-header:hover {
+            background: rgba(17, 24, 39, 0.9);
+            color: var(--text-primary);
+        }
+
+        .source-content {
+            display: none;
+            padding: 0.75rem;
+            border-top: 1px solid var(--border-color);
+            font-size: 0.825rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        .source-content.open {
+            display: flex;
+        }
+
+        .source-item {
+            padding: 0.5rem;
+            background: rgba(255, 255, 255, 0.02);
+            border-left: 3px solid var(--nvidia-green);
+            border-radius: 4px;
+        }
+
+        .source-tag {
+            font-weight: 700;
+            color: var(--nvidia-green);
+            margin-bottom: 0.25rem;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+        }
+
+        .source-text {
+            color: #d1d5db;
+            white-space: pre-wrap;
+            line-height: 1.4;
+        }
+
+        /* Form/Input Panel */
+        .chat-input-panel {
+            padding: 1.25rem 1.5rem;
+            border-top: 1px solid var(--border-color);
+            background: rgba(17, 24, 39, 0.4);
+        }
+
+        .chat-form {
+            display: flex;
+            gap: 0.75rem;
+            position: relative;
+        }
+
+        .chat-input {
+            flex-grow: 1;
+            background: rgba(9, 13, 22, 0.8);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 0.875rem 1.25rem;
+            color: var(--text-primary);
+            font-family: var(--font-family);
+            font-size: 0.95rem;
+            outline: none;
+            transition: all var(--transition-speed) ease;
+        }
+
+        .chat-input:focus {
+            border-color: var(--nvidia-green);
+            box-shadow: 0 0 10px var(--nvidia-green-glow);
+        }
+
+        .chat-input:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            border-color: var(--border-color);
+        }
+
+        .send-btn {
+            background: linear-gradient(135deg, var(--nvidia-green) 0%, #4c7700 100%);
+            border: none;
+            color: white;
+            font-weight: 600;
+            padding: 0 1.5rem;
+            border-radius: 10px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--font-family);
+            font-size: 0.95rem;
+            transition: all var(--transition-speed) ease;
+            box-shadow: 0 4px 12px rgba(118, 185, 0, 0.2);
+        }
+
+        .send-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(118, 185, 0, 0.35);
+        }
+
+        .send-btn:active {
+            transform: translateY(1px);
+        }
+
+        .send-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        /* Loading Skeleton */
+        .skeleton {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            width: 100%;
+            min-width: 200px;
+        }
+
+        .skeleton-line {
+            height: 1rem;
+            background: linear-gradient(90deg, rgba(255,255,255,0.03) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.03) 75%);
+            background-size: 200% 100%;
+            animation: loading-shimmer 1.5s infinite;
+            border-radius: 4px;
+        }
+
+        .skeleton-line.short {
+            width: 60%;
+        }
+
+        .skeleton-line.medium {
+            width: 85%;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(9, 13, 22, 0.5);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 9999px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(118, 185, 0, 0.4);
+        }
+
+        /* System Setup Warning Panel */
+        .loading-alert-card {
+            background: rgba(234, 179, 8, 0.05);
+            border: 1px solid rgba(234, 179, 8, 0.2);
+            border-radius: 10px;
+            padding: 1rem;
+            font-size: 0.875rem;
+            line-height: 1.4;
+            color: #fef08a;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .loading-alert-card i {
+            margin-right: 0.5rem;
+        }
+
+        .progressbar-container {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 999px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progressbar-fill {
+            height: 100%;
+            width: 10%;
+            background: #eab308;
+            animation: pulse-width 30s infinite linear;
+        }
+
+        /* Markdown Custom styles in chat */
+        .message table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 0.75rem 0;
+            font-size: 0.85rem;
+        }
+
+        .message th, .message td {
+            border: 1px solid rgba(255,255,255,0.1);
+            padding: 0.5rem;
+            text-align: left;
+        }
+
+        .message th {
+            background: rgba(255,255,255,0.05);
+            font-weight: 600;
+        }
+
+        .message p {
+            margin-bottom: 0.5rem;
+        }
+
+        .message p:last-child {
+            margin-bottom: 0;
+        }
+
+        .message ul, .message ol {
+            padding-left: 1.25rem;
+            margin-bottom: 0.5rem;
+        }
+
+        /* Keyframes */
+        @keyframes pulse-glow {
+            0%, 100% {
+                text-shadow: 0 0 10px var(--nvidia-green-glow);
+                opacity: 0.9;
+            }
+            50% {
+                text-shadow: 0 0 20px rgba(118, 185, 0, 0.6);
+                opacity: 1;
+            }
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+            50% {
+                transform: scale(1.2);
+                opacity: 0.7;
+            }
+        }
+
+        @keyframes loading-shimmer {
+            0% {
+                background-position: 200% 0;
+            }
+            100% {
+                background-position: -200% 0;
+            }
+        }
+
+        @keyframes pulse-width {
+            0% { width: 5%; }
+            50% { width: 75%; }
+            100% { width: 95%; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo-section">
+            <i class="fa-solid fa-brain logo-icon"></i>
+            <span class="logo-title">NVIDIA Financial RAG</span>
+        </div>
+        <div class="status-badge" id="system-status-container">
+            <span class="status-dot idle" id="system-status-dot"></span>
+            <span id="system-status-text">Checking Status...</span>
+        </div>
+    </header>
+
+    <main>
+        <!-- Sidebar Area -->
+        <div class="sidebar">
+            
+            <!-- Document Details Card -->
+            <div class="card">
+                <div class="card-title">
+                    <i class="fa-solid fa-file-pdf"></i> Target Document
+                </div>
+                <div class="doc-item">
+                    <strong>NVIDIA Financial Statements Practice</strong>
+                    <span>Contains Mock Financial Statement Layouts</span>
+                    <span style="font-size: 0.75rem; margin-top: 0.5rem; background: rgba(255,255,255,0.05); padding: 4px 8px; border-radius: 4px; display: inline-block; width: max-content;">
+                        <i class="fa-solid fa-check-double" style="color: var(--nvidia-green);"></i> Vector Indexed (3 Pages)
+                    </span>
+                </div>
+            </div>
+
+            <!-- Loader Status Warning / Progress Card (Shows only if loading models) -->
+            <div class="card" id="system-loading-card" style="display: none;">
+                <div class="card-title" style="color: #eab308; border-color: rgba(234, 179, 8, 0.2);">
+                    <i class="fa-solid fa-triangle-exclamation" style="color: #eab308;"></i> Allocating Model
+                </div>
+                <div class="loading-alert-card">
+                    <div>
+                        <i class="fa-solid fa-hourglass-half"></i> First startup pulls <strong>Qwen 1.5B LLM</strong> and sentence embeddings. This may take 2-4 minutes depending on your CPU/network speed.
+                    </div>
+                    <div class="progressbar-container">
+                        <div class="progressbar-fill"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- System Info Specifications Card -->
+            <div class="card">
+                <div class="card-title">
+                    <i class="fa-solid fa-circle-info"></i> RAG Configurations
+                </div>
+                <ul class="system-info-list">
+                    <li>LLM: <span>Qwen-2.5-1.5B (Local)</span></li>
+                    <li>Embeddings: <span>all-MiniLM-L6-v2 (HF)</span></li>
+                    <li>Vector Store: <span>FAISS Index</span></li>
+                    <li>Chunk Size / Overlap: <span>500 / 100 chars</span></li>
+                    <li>Search Algorithm: <span>MMR (Max Marginal Relevance)</span></li>
+                </ul>
+            </div>
+
+            <!-- Suggested Prompts Card -->
+            <div class="card">
+                <div class="card-title">
+                    <i class="fa-solid fa-lightbulb"></i> Suggested Questions
+                </div>
+                <div class="suggested-questions">
+                    <button class="suggest-btn" onclick="askPreset('What cash and cash equivalents does NVIDIA hold?')" disabled id="preset-btn-1">
+                        What Cash and Cash Equivalents does NVIDIA hold?
+                    </button>
+                    <button class="suggest-btn" onclick="askPreset('List the assets and totals on the Consolidated Balance Sheet.')" disabled id="preset-btn-2">
+                        List the assets on the Balance Sheet.
+                    </button>
+                    <button class="suggest-btn" onclick="askPreset('What is the Gross Profit and Net Income in the Statement of Income?')" disabled id="preset-btn-3">
+                        What is the Gross Profit and Net Income?
+                    </button>
+                    <button class="suggest-btn" onclick="askPreset('Summarize the net change in cash from investing and operating activities.')" disabled id="preset-btn-4">
+                        Summarize the net change in cash.
+                    </button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Chat Area -->
+        <div class="chat-container">
+            <div class="chat-header">
+                <div class="chat-info">
+                    <i class="fa-solid fa-comments" style="color: var(--nvidia-green);"></i>
+                    <span>Analyst Workspace</span>
+                </div>
+                <span style="font-size: 0.75rem; color: var(--text-secondary);">Interactive Sandbox</span>
+            </div>
+
+            <!-- Chat messages display -->
+            <div class="chat-messages" id="chat-messages-box">
+                <!-- Welcome Message -->
+                <div class="message-row bot">
+                    <div class="message">
+                        <p>Welcome! I am your <strong>NVIDIA RAG Financial Assistant</strong>.</p>
+                        <p>I have scanned the Consolidated Balance Sheets, Statement of Income, and Statement of Cash Flows inside <code>NVIDIA_Financial_Statements_RAG_Practice.pdf</code>.</p>
+                        <p>You can query details about Assets, Liabilities, Revenue, R&D expenses, or Capital Expenditures. I will extract exact context matching your question and construct factual answers.</p>
+                        <div class="message-meta">
+                            <i class="fa-solid fa-robot"></i> <span>System Ready</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chat input form -->
+            <div class="chat-input-panel">
+                <form class="chat-form" id="chat-submit-form" onsubmit="handleFormSubmit(event)">
+                    <input 
+                        type="text" 
+                        class="chat-input" 
+                        id="chat-input-field" 
+                        placeholder="Loading system models, please wait..." 
+                        disabled
+                        required
+                        autocomplete="off"
+                    >
+                    <button type="submit" class="send-btn" id="chat-submit-btn" disabled>
+                        <span>Send</span> <i class="fa-solid fa-paper-plane" style="margin-left: 0.5rem;"></i>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let isSystemReady = false;
+        let queryInProgress = false;
+
+        // Poll API status on startup
+        async function checkSystemStatus() {
+            try {
+                const response = await fetch('/status');
+                const data = await response.json();
+                
+                const dot = document.getElementById('system-status-dot');
+                const statusText = document.getElementById('system-status-text');
+                const loadingCard = document.getElementById('system-loading-card');
+                const inputField = document.getElementById('chat-input-field');
+                const submitBtn = document.getElementById('chat-submit-btn');
+                const presetBtns = [
+                    document.getElementById('preset-btn-1'),
+                    document.getElementById('preset-btn-2'),
+                    document.getElementById('preset-btn-3'),
+                    document.getElementById('preset-btn-4')
+                ];
+
+                if (data.status === 'ready') {
+                    // Update header status
+                    dot.className = 'status-dot ready';
+                    statusText.textContent = 'System Ready';
+                    
+                    // Hide warning banner
+                    loadingCard.style.display = 'none';
+                    
+                    // Enable chat form
+                    isSystemReady = true;
+                    if (!queryInProgress) {
+                        inputField.disabled = false;
+                        inputField.placeholder = "Ask a financial question about the NVIDIA statements...";
+                        submitBtn.disabled = false;
+                        presetBtns.forEach(btn => btn.disabled = false);
+                    }
+                } else if (data.status === 'initializing') {
+                    dot.className = 'status-dot loading';
+                    statusText.textContent = 'Initializing AI...';
+                    loadingCard.style.display = 'block';
+                    inputField.disabled = true;
+                    inputField.placeholder = "Loading models & indexing pages (takes ~2 mins)...";
+                    submitBtn.disabled = true;
+                    presetBtns.forEach(btn => btn.disabled = true);
+                    
+                    // Keep polling
+                    setTimeout(checkSystemStatus, 4000);
+                } else if (data.status === 'error') {
+                    dot.className = 'status-dot error';
+                    statusText.textContent = 'Initialization Failed';
+                    loadingCard.style.display = 'block';
+                    loadingCard.querySelector('.loading-alert-card').innerHTML = `
+                        <div style="color: var(--error-red);">
+                            <i class="fa-solid fa-circle-xmark"></i> <strong>Error:</strong> ${data.error || 'Unknown error occurred during pipeline construction.'}
+                        </div>
+                        <div style="font-size: 0.8rem; margin-top: 0.5rem; color: var(--text-secondary);">
+                            Check backend logs for stack trace. Re-verify document location.
+                        </div>
+                    `;
+                    inputField.disabled = true;
+                    inputField.placeholder = "Pipeline disabled due to server error.";
+                }
+            } catch (err) {
+                console.error("Failed to connect to status endpoint:", err);
+                const dot = document.getElementById('system-status-dot');
+                const statusText = document.getElementById('system-status-text');
+                dot.className = 'status-dot error';
+                statusText.textContent = 'Network Offline';
+                
+                // Retry connection
+                setTimeout(checkSystemStatus, 5000);
+            }
+        }
+
+        // Initialize status polling
+        checkSystemStatus();
+
+        // Helper to append a user or bot message
+        function appendMessage(sender, text, sources = null) {
+            const chatMessages = document.getElementById('chat-messages-box');
+            const row = document.createElement('div');
+            row.className = `message-row ${sender}`;
+
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'message';
+
+            if (sender === 'bot') {
+                // Parse markdown content
+                msgDiv.innerHTML = marked.parse(text);
+                
+                // Add sources if available
+                if (sources && sources.length > 0) {
+                    const accordion = document.createElement('div');
+                    accordion.className = 'source-accordion';
+                    
+                    const header = document.createElement('div');
+                    header.className = 'source-header';
+                    header.innerHTML = `<span><i class="fa-solid fa-file-lines"></i> Retrieved Context (${sources.length} sources)</span> <i class="fa-solid fa-chevron-down"></i>`;
+                    
+                    const content = document.createElement('div');
+                    content.className = 'source-content';
+                    
+                    sources.forEach(src => {
+                        const item = document.createElement('div');
+                        item.className = 'source-item';
+                        
+                        const tag = document.createElement('div');
+                        tag.className = 'source-tag';
+                        tag.textContent = `Source Reference #${src.id} - Page ${src.page}`;
+                        
+                        const textContainer = document.createElement('div');
+                        textContainer.className = 'source-text';
+                        textContainer.textContent = src.content;
+                        
+                        item.appendChild(tag);
+                        item.appendChild(textContainer);
+                        content.appendChild(item);
+                    });
+
+                    // Event listener to toggle accordion
+                    header.addEventListener('click', () => {
+                        const isOpen = content.classList.toggle('open');
+                        header.querySelector('.fa-chevron-down').className = isOpen ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-down';
+                    });
+
+                    accordion.appendChild(header);
+                    accordion.appendChild(content);
+                    msgDiv.appendChild(accordion);
+                }
+
+                // Metadata details
+                const meta = document.createElement('div');
+                meta.className = 'message-meta';
+                meta.innerHTML = `<i class="fa-solid fa-robot"></i> <span>RAG-Response Verified</span>`;
+                msgDiv.appendChild(meta);
+            } else {
+                // Simple text for user
+                const p = document.createElement('p');
+                p.textContent = text;
+                msgDiv.appendChild(p);
+            }
+
+            row.appendChild(msgDiv);
+            chatMessages.appendChild(row);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            return row;
+        }
+
+        // Helper to append a loading skeleton
+        function appendSkeleton() {
+            const chatMessages = document.getElementById('chat-messages-box');
+            const row = document.createElement('div');
+            row.className = 'message-row bot';
+            row.id = 'temp-skeleton';
+
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'message';
+            msgDiv.style.width = '300px';
+
+            msgDiv.innerHTML = `
+                <div class="skeleton">
+                    <div class="skeleton-line medium"></div>
+                    <div class="skeleton-line"></div>
+                    <div class="skeleton-line short"></div>
+                </div>
+            `;
+            row.appendChild(msgDiv);
+            chatMessages.appendChild(row);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            return row;
+        }
+
+        function removeSkeleton() {
+            const sk = document.getElementById('temp-skeleton');
+            if (sk) {
+                sk.remove();
+            }
+        }
+
+        async function submitQuery(queryText) {
+            if (!isSystemReady || queryInProgress || !queryText.trim()) return;
+
+            queryInProgress = true;
+            
+            // Disable input/buttons
+            const inputField = document.getElementById('chat-input-field');
+            const submitBtn = document.getElementById('chat-submit-btn');
+            inputField.disabled = true;
+            submitBtn.disabled = true;
+
+            // Append User Question
+            appendMessage('user', queryText);
+            
+            // Clear input
+            inputField.value = '';
+
+            // Append loader skeleton
+            appendSkeleton();
+
+            try {
+                const response = await fetch('/query', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ question: queryText }),
+                });
+
+                removeSkeleton();
+
+                if (response.ok) {
+                    const data = await response.json();
+                    appendMessage('bot', data.answer, data.sources);
+                } else {
+                    const errData = await response.json().catch(() => ({}));
+                    const detailMsg = errData.detail || 'Service unavailable.';
+                    appendMessage('bot', `⚠️ **Error processing request**: ${detailMsg}`);
+                }
+            } catch (err) {
+                console.error(err);
+                removeSkeleton();
+                appendMessage('bot', `⚠️ **Network Error**: Unable to contact backend. Please verify server status.`);
+            } finally {
+                queryInProgress = false;
+                // Re-enable form
+                inputField.disabled = false;
+                submitBtn.disabled = false;
+                inputField.focus();
+            }
+        }
+
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            const inputField = document.getElementById('chat-input-field');
+            submitQuery(inputField.value);
+        }
+
+        function askPreset(question) {
+            submitQuery(question);
+        }
+    </script>
+</body>
+</html>
